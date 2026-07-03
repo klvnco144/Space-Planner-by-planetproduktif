@@ -54,7 +54,31 @@ Ini akan menimpa `types/database.types.ts` (yang sebelumnya ditulis manual) deng
 3. Authorized redirect URI: `https://<project-id>.supabase.co/auth/v1/callback`
 4. Salin Client ID & Secret ke pengaturan provider Google di Supabase.
 
-## 3. Environment Variables
+### e. Setup pembayaran Midtrans (untuk fitur Upgrade ke Pro)
+1. Daftar di [midtrans.com](https://midtrans.com) → aktifkan mode **Sandbox** dulu untuk testing.
+2. Ambil **Server Key** & **Client Key** dari Settings → Access Keys, isi ke `.env.local`.
+3. Set **Payment Notification URL** di Settings → Configuration:
+   ```
+   https://<domain-kamu>/api/webhooks/midtrans
+   ```
+   (untuk testing lokal, pakai [ngrok](https://ngrok.com) atau [Vercel Preview URL](https://vercel.com/) supaya Midtrans bisa mengirim webhook ke localhost kamu)
+4. Ambil **service_role key** dari Supabase Dashboard → Project Settings → API, isi ke `SUPABASE_SERVICE_ROLE_KEY` di `.env.local`. Key ini rahasia — jangan pernah expose ke client atau commit ke git.
+5. Kalau sudah siap live, ganti ke Production key dan set `MIDTRANS_IS_PRODUCTION=true`.
+
+**Alur "Upgrade ke Pro" setelah setup ini:**
+```
+Pricing (klik "Upgrade ke Pro")
+  → belum login? → /login?next=/checkout → login/daftar → balik otomatis ke /checkout
+  → /checkout (ringkasan pesanan, klik "Lanjut ke Pembayaran")
+  → redirect ke halaman pembayaran hosted Midtrans
+  → user bayar (transfer bank / QRIS / e-wallet)
+  → Midtrans kirim webhook ke /api/webhooks/midtrans (signature diverifikasi)
+  → status order diupdate + subscription_tier user jadi 'pro' di database
+  → user diarahkan balik ke /checkout/finish (polling status, auto-update begitu webhook selesai)
+  → klik "Buka Planner" → badge "✨ PRO" muncul di header
+```
+
+
 
 Salin `.env.example` menjadi `.env.local`, lalu isi dengan kredensial dari langkah 2a:
 
@@ -136,7 +160,10 @@ e2e/                       → Playwright test
 ✅ Tab Planner, Kalender, Habit (lengkap, tersambung ke Supabase)
 ✅ Authentication (Google + Email/Password)
 ✅ Landing page marketing (`/`) — publik, CTA dinamis sesuai status login
-✅ Unit test logic inti + beberapa komponen
+✅ Alur Upgrade ke Pro: Pricing → Login → Checkout → Midtrans → Webhook → Status PRO → Planner
+✅ Unit test logic inti + komponen + keamanan signature webhook
 ✅ Build tervalidasi (`next build` sukses)
 ⏳ E2E test penuh — scaffold sudah ada, butuh project Supabase staging untuk dijalankan di CI
-⏳ Harga di halaman `/harga` masih placeholder — sesuaikan di `features/marketing/components/pricing-section.tsx`
+⏳ Harga masih placeholder (Rp49rb/bulan) — tinggal ubah `amount` di `features/billing/plan-catalog.ts`, otomatis ke-update di landing page DAN checkout sekaligus (satu sumber kebenaran)
+⏳ Gating fitur Pro — status `subscription_tier` sudah tersimpan & bisa dibaca lewat `useSubscription()`, tapi belum ada fitur yang benar-benar dibatasi untuk user Free (mis. limit 30 hari planner). Perlu ditentukan fitur apa saja yang jadi pembeda Free vs Pro, baru diterapkan pengecekannya.
+⏳ Recurring billing — saat ini Pro aktif 30 hari lalu berakhir otomatis (one-time payment per bulan), belum ada auto-charge bulanan atau reminder perpanjangan
